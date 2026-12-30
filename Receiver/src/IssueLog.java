@@ -66,7 +66,7 @@ public final class IssueLog {
         try{version=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}
         catch(Exception ignored){}
         int head=p.getInt("head",0),count=p.getInt("count",0);
-        StringBuilder out=new StringBuilder("清欢定制 · 错误日志\n").append(c.getPackageName()).append("  ").append(version)
+        StringBuilder out=new StringBuilder("自学习仪表 · 错误日志\n").append(c.getPackageName()).append("  ").append(version)
             .append("  Android ").append(Build.VERSION.RELEASE).append("  API ").append(Build.VERSION.SDK_INT);
         if(count==0)out.append("\n\n暂无错误记录");
         for(int i=1;i<=Math.min(count,LIMIT);i++)out.append("\n\n").append(p.getString("r"+((head-i+LIMIT)%LIMIT),""));
@@ -91,7 +91,7 @@ public final class IssueLog {
             .setPositiveButton("清空",(d,k)->{clear(a);dialog.dismiss();}).show());
         dialog.getButton(-3).setOnClickListener(v->{
             ClipboardManager clipboard=a.getSystemService(ClipboardManager.class);
-            if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("清欢错误日志",text));toast(a,"已复制错误日志");}
+            if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("仪表错误日志",text));toast(a,"已复制错误日志");}
         });
         dialog.getButton(-1).setOnClickListener(v->{
             try{

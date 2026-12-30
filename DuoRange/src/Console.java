@@ -319,9 +319,6 @@ abstract class Console extends Activity {
         brand.setOnClickListener(v->navLayout());
         LinearLayout identity=add(top,box(true),0,FILL,1,0);identity.setGravity(Gravity.CENTER_VERTICAL);
         add(identity,brand,FILL,WRAP,0,0);
-        TextView custom=line("清欢定制",compact?11:12,secondary);
-        custom.setPadding(dp(8),0,0,0);
-        add(identity,custom,FILL,WRAP,0,0);
         add(top,iconButton(SettingsArt.Mark.GEAR,"中控菜单布局",this::navLayout,true),dp(44),dp(44),0,0);
         if(!compact)configureSearch(rail);
         int widest=0;

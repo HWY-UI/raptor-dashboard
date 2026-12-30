@@ -205,7 +205,7 @@ public final class TalkService extends Service implements DisplayManager.Display
             params=new WindowManager.LayoutParams(Math.min(width,dp(272)),WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
-            params.setTitle("清欢 · 车外喊话");params.gravity=Gravity.TOP|Gravity.LEFT;
+            params.setTitle("自学习仪表 · 车外喊话");params.gravity=Gravity.TOP|Gravity.LEFT;
             params.x=prefs.getInt("talkX",width-params.width-dp(16));
             params.y=prefs.getInt("talkY",dp(88));
             render();resize();

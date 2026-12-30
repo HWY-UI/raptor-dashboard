@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>清欢 · 内部推送</title>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>自学习仪表 · 内部推送</title>
 <style>
 :root{font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#151d2c;background:#f2f4f8;--blue:#046bd4;--paper:white;--fade:#647083;--soft:#ebf3ff;--line:#e1e5ed;--ok:#027b5f;--danger:#c22c3a}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;background:#0d1118;color:#f4f7fc;--paper:#1a202b;--fade:#a5b2c6;--soft:#24344c;--blue:#69adff;--ok:#61e5c2;--danger:#ff858f;--line:#343e4d}}
@@ -15,9 +15,11 @@ input[type=file]{display:block;margin:7px auto 0;font-size:14px}output{display:b
 #manual strong{font-size:17px}#policy{flex:1;min-width:200px}#indicator.paused{color:var(--fade)}
 #available{display:block;font-size:14px;margin:10px 0 4px;color:var(--ok)}
 @media(max-width:510px){#manual{padding:16px}#manual button{width:100%}.choice button{min-width:124px}#policy{min-width:0;flex:1 0 100%}}
+#reportText{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;background:var(--soft);color:inherit;padding:17px;border-radius:14px;font:15px/1.7 ui-monospace,monospace}
+#reports .item{justify-content:flex-start}.reportsHead{margin-bottom:10px}
 </style></head>
 <body>
-<header><div><small>自学习仪表　·　清欢定制</small><h1>内部推送</h1></div><div class="row"><span id="indicator">正在连接本机</span><button class="danger" id="quit">停止服务器</button></div></header>
+<header><div><small>自学习仪表</small><h1>内部推送</h1></div><div class="row"><span id="indicator">正在连接本机</span><button class="danger" id="quit">停止服务器</button></div></header>
 <section class="between" id="manual" aria-label="推送开关">
  <div id="policy"><strong id="manualTitle">手动推送</strong>
  <p id="manualHint">只有你在电脑上选定车机并点击推送，车机才会收到提示。</p></div>
@@ -39,8 +41,13 @@ input[type=file]{display:block;margin:7px auto 0;font-size:14px}output{display:b
 <div class="between"><output id="result" role="status"></output><button class="danger" id="revoke">解除配对</button></div>
 </article>
 <article class="wide"><h2>推送队列</h2><div id="jobs"></div><hr><div class="between"><label>最近记录</label><small>仅保存在本次会话</small></div><ul id="events"></ul></article>
+<article class="wide"><div class="between reportsHead"><h2>车友诊断</h2><small>已配对电脑直收</small></div>
+<p>仅显示车友主动发到这台电脑的报告，最多暂存 30 份。关闭服务后清空。云端收件箱需单独登录。</p>
+<div id="reports"></div>
+<div id="detail" hidden><div class="between"><b id="ref"></b><div class="row"><button id="downloadReport">保存文本</button><button id="closeReport">关闭</button></div></div>
+<pre id="reportText"></pre></div></article>
 </main>
-<footer><p>电脑保持开机并运行服务。关掉浏览器页面不会停止服务，点「停止服务器」清除暂存文件。只传输你选择的文件，不读取车况。请勿分享本机管理链接。</p></footer>
+<footer><p>电脑保持开机并运行服务。关掉浏览器页面不会停止服务，点「停止服务器」清除暂存文件。仅手动推送和接收车友确认发送的诊断。请勿分享本机管理链接。</p></footer>
 <script>
 'use strict';
 const $=n=>document.getElementById(n);
@@ -68,7 +75,39 @@ function controls(){
 function button(label,action,id){
  const b=document.createElement('button');b.textContent=label;b.onclick=()=>post(action,{id});return b
 }
+let reportKey='', reportList='', serial=0;
+function hideReport(){
+ serial++;reportKey='';$('reportText').textContent='';$('detail').hidden=true
+}
+$('closeReport').onclick=hideReport;
+$('downloadReport').onclick=()=>{
+ if(!reportKey)return;
+ const link=document.createElement('a'),url=URL.createObjectURL(new Blob([$('reportText').textContent],{type:'text/plain;charset=utf-8'}));
+ link.href=url;link.download='raptor-'+reportKey.slice(0,8)+'.txt';link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1200)
+};
+function reports(data){
+ const list=JSON.stringify(data);if(list===reportList)return;reportList=list;
+ const box=$('reports');box.replaceChildren();
+ if(reportKey&&!data.some(r=>r.id===reportKey))hideReport();
+ if(!data.length)box.textContent='暂无本机报告';
+ for(const record of data){
+  const row=document.createElement('div'),title=document.createElement('div'),read=document.createElement('button'),remove=document.createElement('button');
+  row.className='row item';title.textContent=record.at+' · '+record.device+' · '+record.id.slice(0,8).toUpperCase();
+  read.textContent='查看';read.onclick=async()=>{
+   const version=++serial;
+   try{
+    const reply=await request('report',{id:record.id});if(version!==serial||stopped)return;
+    reportKey=record.id;$('ref').textContent=title.textContent;$('reportText').textContent=reply.body;$('detail').hidden=false
+   }catch(e){say(e.message,true)}
+  };
+  remove.textContent='删除';remove.className='danger';
+  remove.onclick=()=>{if(confirm('删除电脑端这份诊断报告？'))post('drop-report',{id:record.id})};
+  row.append(title,read,remove);box.append(row);
+ }
+}
 function render(data){
+ reports(data.reports||[]);
  ready=true;paused=!!data.paused;count=data.queue.length;
  $('indicator').textContent=paused?'●　推送已暂停':'●　内部服务已开启';
  $('indicator').classList.toggle('paused',paused);
@@ -118,7 +157,7 @@ async function post(action,arg={}){
  stamp++;working=true;controls();say('正在处理…');
  try{
   await request(action,arg);
-  if(action==='stop'){stopped=true;$('manualTitle').textContent='服务已停止';$('manualHint').textContent='配对信息保留。下次需要时再从电脑启动器打开。';$('jobs').textContent='没有待发文件';sessionStorage.removeItem('panel');$('indicator').textContent='服务已停止';$('pin').textContent='已失效'}
+  if(action==='stop'){hideReport();reports([]);stopped=true;$('manualTitle').textContent='服务已停止';$('manualHint').textContent='配对信息保留。下次需要时再从电脑启动器打开。';$('jobs').textContent='没有待发文件';sessionStorage.removeItem('panel');$('indicator').textContent='服务已停止';$('pin').textContent='已失效'}
   if(action==='upload')$('file').value='';
   if(action==='pause'||action==='resume')ready=false;
   say(action==='pause'?'已暂停，之前的任务不会补发。':action==='resume'?'可以手动发送了。':['upload','update'].includes(action)?'已加入队列，等待车机确认':'已完成')

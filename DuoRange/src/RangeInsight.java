@@ -13,11 +13,14 @@ final class RangeInsight {
             if(!Double.isFinite(f.soc))return f.socInput==0?"缺少动力电量，两路电量均无效":
                 "已选「"+Engine.SOC_CHOICES[f.socInput]+"」，该路无有效读数。可在车辆数据页核对来源";
             if(f.highOff)return "高压未确认可用，暂不估算纯电续航";
-            if(f.soc<=p.cutoff)return "电量 "+number(f.soc)+"% 已到保留点 "+number(p.cutoff)+"%，可用纯电续航为 0 km";
+            double floor=e.cutoff(p,f);
+            String origin=floor>p.cutoff?"原车 5 km 学习保留点":"设置的保留点";
+            if(f.soc<=floor)return "电量 "+number(f.soc)+"% 已到"+origin+" "+number(floor)+"%，可用纯电续航为 0 km";
             if(!Double.isFinite(e.rateE(p)))return "未取得纯电电耗，请等待纯电记录或在续航参数中填入实测值";
             if(ranges.e.isEmpty())return "超出有效估算范围";
-            return "("+number(f.soc)+" − "+number(p.cutoff)+") × "+number(e.capacity(p,f))+" ÷ "+number(e.rateE(p))+
-                " ≈ "+ranges.e+" km\n"+(f.socField==SOC?"主电量":"备用电量")+" · "+(p.userE>0?"手填电耗":"纯电学习记忆")+(e.health.useForRange&&e.health.matches(f)&&e.health.usable(p)?" · 容量学习值":" · 档案容量")+e.grade.detail(true);
+            return "("+number(f.soc)+" − "+number(floor)+") × "+number(e.capacity(p,f))+" ÷ "+number(e.rateE(p))+
+                " ≈ "+ranges.e+" km\n"+(f.socField==SOC?"主电量":"备用电量")+" · "+(p.userE>0?"手填电耗":"纯电学习记忆")+(e.health.useForRange&&e.health.matches(f)&&e.health.usable(p)?" · 容量学习值":" · 档案容量")+e.grade.detail(true)+
+                "\n"+origin+" "+number(floor)+"% · 手填与学习值取较高者";
         }
         if(!Double.isFinite(f.tank))return "缺少有效油量，原车油续航不替代估算";
         if(kind==2)return number(f.tank)+"% · "+number(p.liters)+" L 油箱"+

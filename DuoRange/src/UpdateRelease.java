@@ -71,7 +71,8 @@ final class UpdateRelease {
         if(!name.matches("[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}")||code==0||size==0||
             !sha.matches("[a-fA-F0-9]{64}")||file.isEmpty())throw new IOException("清单缺少有效版本、大小、下载地址或 SHA-256");
         if(address==null&&!"inbox.apk".equals(file))throw new IOException("本机更新文件标识无效");
-        URI url=address==null?null:UpdateTransport.resolve(address,file);
+        URI url=address==null?null:UpdateTransport.GITHUB.equals(address.toASCIIString())?
+            UpdateTransport.githubApk(name,file):UpdateTransport.resolve(address,file);
         if(url!=null&&!url.getPath().toLowerCase(Locale.ROOT).endsWith(".apk"))throw new IOException("清单中的文件须为 APK");
         return new UpdateRelease(name,code,notes,sha.toLowerCase(Locale.ROOT),size,url,raw);
     }

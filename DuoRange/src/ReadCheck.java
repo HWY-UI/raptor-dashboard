@@ -80,7 +80,7 @@ final class ReadCheck {
     }
     String report(){
         if(!ready())return "";
-        StringBuilder out=new StringBuilder("自学习仪表 · 清欢定制 · 驻车读数检查\n");
+        StringBuilder out=new StringBuilder("自学习仪表 · 驻车读数检查\n");
         out.append(heading(ended)).append('\n').append(advice());
         out.append("\n收到油量或电量 ").append(levels).append(" 帧，纯电有估算 ").append(electric);
         out.append(" 帧，燃油有估算 ").append(fuel).append(" 帧");

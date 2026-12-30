@@ -9,10 +9,10 @@ import java.util.*;
 /** Foreground, one file, one direction. Only a user-selected snapshot can be retrieved. */
 final class Inbox {
     private static final String HEADER="<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"+
-        "<title>清欢收件</title><style>*{box-sizing:border-box}body{margin:8vh auto;padding:18px;max-width:520px;color:#e5f6f4;background:#10191a;font:17px/1.65 system-ui}"+
+        "<title>仪表收件</title><style>*{box-sizing:border-box}body{margin:8vh auto;padding:18px;max-width:520px;color:#e5f6f4;background:#10191a;font:17px/1.65 system-ui}"+
         "small{color:#8cdec9}input,button{display:block;width:100%;padding:15px;font:inherit;color:inherit;background:#223236;border:0;border-radius:14px;margin:8px 0 23px}"+
         "button{background:#87e6cc;color:#082724;font-weight:bold}p{color:#b5c6c9}#pin{font-size:23px;letter-spacing:.27em}progress{width:100%;accent-color:#83dfc8}</style>"+
-        "<small>自学习仪表　·　清欢定制</small>";
+        "<small>自学习仪表</small>";
     static final String PAGE=HEADER+"<h1>发送到车机</h1><p>仅在可信的个人局域网使用。单次接收一个文件，传输未加密，请勿发送隐私资料。</p>"+
         "<label>输入车机显示的 8 位接收码<input id=pin type=password inputmode=numeric maxlength=8 autocomplete=off></label>"+
         "<label>选择 APK、布局、照片、音频或文档<input id=f type=file></label>"+

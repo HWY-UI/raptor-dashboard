@@ -56,7 +56,7 @@ public final class LoopbackTest {
             server.setSoTimeout(5000);
             String host="127.0.0.1:"+server.getLocalPort();
             String get="GET / HTTP/1.1\r\nHost: "+host+"\r\n\r\n";
-            for(String file:new String[]{"布局 1.json","测试音频.wav","自学习仪表（清欢）[1].apk"}){
+            for(String file:new String[]{"布局 1.json","测试音频.wav","自学习仪表（仪表）[1].apk"}){
                 Inbox i=new Inbox(tmp,host);
                 AtomicInteger progress=new AtomicInteger();
                 String page=exchange(server,i,get,new byte[0],progress);

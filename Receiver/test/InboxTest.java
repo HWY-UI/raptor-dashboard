@@ -45,7 +45,7 @@ public final class InboxTest {
         i=new Inbox(f,host);
         for(int j=0;j<5;j++)test(query(i,post(i,"a.png","abc").replace(i.pin,"wrong")).contains("403"));
         test(i.stopped&&!f.exists());
-        test("清欢.apk".equals(Inbox.receivedName("清欢.apk.1"))&&"X.APK".equals(Inbox.receivedName("X.APK.102")));
+        test("仪表.apk".equals(Inbox.receivedName("仪表.apk.1"))&&"X.APK".equals(Inbox.receivedName("X.APK.102")));
         test(Inbox.limit(Inbox.receivedName("../x.apk.1"))==0&&Inbox.limit(Inbox.receivedName("x.apk.exe"))==0&&Inbox.limit(Inbox.receivedName("x.apk.0000"))==0);
         test(Inbox.limit("x.MP4")==0&&Inbox.limit("歌.lrc")==0&&Inbox.limit("校准.jpg")==32*1024*1024&&Inbox.limit("提醒.wav")==16*1024*1024);
         System.out.println("InboxTest PASS ("+checks+" checks, in-memory stream fixture)");

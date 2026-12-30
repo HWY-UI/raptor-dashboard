@@ -69,7 +69,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
     long until;
     private boolean isOverlay,awaitHigh,bootPending,started;
     private long lowSince=-1,bootDeadline,lastVoltage=-1;
-    private int savedRevision,savedHealth,savedGrade;
+    private int savedRevision,savedHealth,savedGrade,savedReserve;
     private double savedE=Engine.NA,savedG=Engine.NA;
     private static final String HEALTH_STATE="battery.capacity.1";
     private static final String SAMPLE_STATE="consumption.window.1";
@@ -85,10 +85,14 @@ public final class RangeService extends Service implements DisplayManager.Displa
         dm=getSystemService(DisplayManager.class);dm.registerDisplayListener(this,ui);
         dock=new Dock(this);audio=new SoundPlayer(this);
         Telemetry.restore(this);
+        UpdateNotice.bind(this);
         reconnect();ui.post(ticker);
     }
     private void loadMemory(){
-        engine=new Engine();savedGrade=0;
+        engine=new Engine();savedGrade=0;savedReserve=0;
+        engine.reserve.enabled=pref.getBoolean(Profiles.key(pref,"reserveLearn"),true);
+        if(!engine.reserve.restore(pref.getString(Profiles.key(pref,"reserveHistory"),"")))
+            IssueLog.add(this,"纯电续航","读取保留点","记录格式异常，沿用手填值");
         engine.grade.enabled=pref.getBoolean(Profiles.key(pref,"gradeEnabled"),true);
         if(!engine.grade.restore(pref.getString(Profiles.key(pref,"gradeHistory"),"")))
             IssueLog.add(this,"长坡续航","读取历史","坡段记录格式异常，未采用");
@@ -132,11 +136,12 @@ public final class RangeService extends Service implements DisplayManager.Displa
         engine.grade.end(System.currentTimeMillis(),"续航参数已更新");
         RangeStore.save(pref,a);
         if(a.cutoff!=params.cutoff){engine.resetWindow("保留电量已更改");engine.health.pause("保留点已变更");}
-        if(a.capacity!=params.capacity){engine.health.clear();engine.health.reason="电池容量已改变，重新采样";}
+        if(a.capacity!=params.capacity){engine.reserve.clear();engine.health.clear();engine.health.reason="电池容量已改变，重新采样";}
         params=a;persist();tick();
     }
     int socInput(){return Engine.socChoice(pref.getInt(Profiles.socKey(pref),0));}
     void reconnect(){
+        engine.reserve.interrupt();
         engine.grade.end(System.currentTimeMillis(),"等待车辆服务连接");
         if(link!=null)link.close();
         if(driveReader!=null)driveReader.close();
@@ -205,6 +210,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
             rollbackLive();
             cancelProjectionUsage("检测到移动");
             drive.observe(raw,now);
+            UpdateNotice.refresh();
             if(!pref.getBoolean("driveLock",false))pref.edit().putBoolean("driveLock",true).apply();
 
             if(trial){end("车辆离开驻车状态，试投已取消");return;}
@@ -226,6 +232,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
             persist();
             audio.accept(f,now);
         }else{
+            engine.reserve.interrupt();
             engine.grade.end(System.currentTimeMillis(),"车况中断，已恢复日常值");
             engine.health.disconnected("车况中断或过期");engine.learner.disconnected("车况中断或过期",System.currentTimeMillis());persist();audio.disconnected();
         }
@@ -242,8 +249,14 @@ public final class RangeService extends Service implements DisplayManager.Displa
             Double.compare(savedG,engine.lastG)!=0;
         boolean health=savedHealth!=engine.health.revision;
         boolean grade=savedGrade!=engine.grade.revision;
-        if(!rates&&!health&&!grade)return;
+        boolean reserve=savedReserve!=engine.reserve.revision;
+        if(!rates&&!health&&!grade&&!reserve)return;
         SharedPreferences.Editor e=pref.edit();
+        if(reserve){
+            e.putString(Profiles.key(pref,"reserveHistory"),engine.reserve.encode());
+            e.putBoolean(Profiles.key(pref,"reserveLearn"),engine.reserve.enabled);
+            savedReserve=engine.reserve.revision;
+        }
         if(grade){
             e.putString(Profiles.key(pref,"gradeHistory"),engine.grade.encode());
             savedGrade=engine.grade.revision;
@@ -262,6 +275,11 @@ public final class RangeService extends Service implements DisplayManager.Displa
             savedHealth=engine.health.revision;
         }
         e.apply();
+    }
+    void changeReserve(boolean enabled,boolean clear){
+        if(moving())return;
+        if(clear)engine.reserve.clear();else engine.reserve.enable(enabled);
+        persist();tick();
     }
     void gradeEnabled(boolean enabled){
         if(moving())return;
@@ -302,6 +320,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
             int choice=socInput();
             if(link!=null)link.socInput=choice;
             if(raw!=null)raw=raw.selectSoc(choice);
+            engine.reserve.interrupt();
             engine.grade.end(System.currentTimeMillis(),"电量通道已切换");
             engine.resetWindow("动力电量来源已更改");engine.health.clear();persist();
             live=engine.calc(raw,params,SystemClock.elapsedRealtime());
@@ -343,6 +362,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
             boolean road=engine.grade.enabled&&raw!=null&&raw.speed>=3&&!raw.highOff&&!raw.plugged();
             scope=road?CarRead.Scope.ROAD:mask!=0?CarRead.Scope.DRIVE:engine.health.wantsTrip(raw,params)?CarRead.Scope.CAPACITY:CarRead.Scope.DIGITS;
         }
+        link.requestOriginal=reduced&&engine.reserve.needsOriginal(raw);
         link.setDemand(active&&trial||exterior||(mask&(CustomData.FAST|(1<<Powertrain.ENGINE_RPM)|(1<<Powertrain.MOTOR_KW)))!=0,scope);
         if(driveReader!=null)link.pollDrive(driveReader,readExtra&&(mask&Powertrain.OPTIONAL)!=0&&raw!=null);
     }
@@ -386,6 +406,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
         long now=SystemClock.elapsedRealtime();
         if(raw!=null&&!raw.fresh(now)){
             IssueLog.add(this,"车辆读取","过期","车况超时，已清空读数");
+            engine.reserve.interrupt();
             engine.grade.end(System.currentTimeMillis(),"车况过期，已恢复日常值");
             raw=null;status="数据已过期，已隐藏读数";engine.health.disconnected("车况中断或过期");engine.learner.disconnected("车况中断或过期",System.currentTimeMillis());persist();audio.disconnected();
         }
@@ -402,6 +423,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
         Telemetry.publish(raw);
         live=engine.calc(raw,params,now);
         if(bootPending)restore(now);
+        UpdateNotice.refresh();
         if(liveOrigin!=null&&(!active||!parked()||notifyUi==null))rollbackLive();
         if(active||awaitHigh){
             if(!screenOk()){end("仪表屏已断开或尺寸改变");return;}
@@ -658,7 +680,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),f);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,RangeService.class).setAction(STOP),f);
         Notification note=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("自学习仪表 · 清欢定制").setContentText(backgroundStudy?"本次行程后台学习中 · 未投射":"仪表服务运行中 · 点击查看连接状态")
+            .setContentTitle("自学习仪表").setContentText(backgroundStudy?"本次行程后台学习中 · 未投射":"仪表服务运行中 · 点击查看连接状态")
             .setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(
                 android.R.drawable.ic_menu_close_clear_cancel,"停止服务",stop).build()).build();
         startForeground(18,note);sustained=true;
@@ -701,6 +723,7 @@ public final class RangeService extends Service implements DisplayManager.Displa
         if(id==target&&!screenOk())end("屏幕状态改变，已停止投射");else changed();
     }
     @Override public void onDestroy(){
+        UpdateNotice.unbind(this);
         measuring=null;lastProjectionUsage="";
         engine.grade.end(System.currentTimeMillis(),"本次行程已结束");
         Telemetry.publish(null);notifyUi=null;persist();ui.removeCallbacksAndMessages(null);

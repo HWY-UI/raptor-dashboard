@@ -84,7 +84,9 @@ final class VehiclePage {
         health(left);
         a.toggle(left,"reverse","猛龙倒挡修正",true);
         a.button(left,"查看运行占用",a::showUsage);
-        a.button(left,"复制车辆数据诊断",a::copyDiagnostics);
+        LinearLayout diag=a.row(left);
+        a.button(diag,"复制车辆数据诊断",a::copyDiagnostics);
+        a.button(diag,"发送诊断",a::sendDiagnostic);
         a.heading(right,"电量与计算");
         a.button(right,"动力读数与投射选择",a::power);
         a.button(right,"自学习与电池健康",()->a.showPage(Console.PAGE_LEARN));

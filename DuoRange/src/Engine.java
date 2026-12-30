@@ -350,9 +350,11 @@ final class Engine {
     final Learning learner=new Learning(this);
     final BatteryHealth health=new BatteryHealth();
     final RoadGrade grade=new RoadGrade();
+    final ElectricReserve reserve=new ElectricReserve();
     void observe(Frame f,Params p,long now,long wall){
         boolean protectedBefore=grade.protectedInterval();
         grade.accept(f,p,now,wall,baseE(p),baseG(p));
+        reserve.accept(f,now,grade.protectedInterval());
         if(grade.protectedInterval()){
             if(!protectedBefore){
                 learner.gradePause(wall);
@@ -367,16 +369,17 @@ final class Engine {
     void resetWindow(String why){learner.reset(why,System.currentTimeMillis());}
     double learnedKm(){return learner.distance();}
     void accept(Frame f,Params p){observe(f,p,f==null?0:f.time,System.currentTimeMillis());}
+    double cutoff(Params p,Frame f){return reserve.cutoff(p,f);}
     double baseE(Params p){return p.userE>0?p.userE:lastE;}
     double baseG(Params p){return p.userG>0?p.userG:lastG;}
     double rateE(Params p){return grade.effective(baseE(p),true);}
     double rateG(Params p){return grade.effective(baseG(p),false);}
     Pair calc(Frame f,Params p,long now){
         if(f==null||!f.fresh(now)||p==null||!p.legal())return NONE;
-        double er=rateE(p),gr=rateG(p),usableCapacity=capacity(p,f);
+        double er=rateE(p),gr=rateG(p),usableCapacity=capacity(p,f),floor=cutoff(p,f);
         // Check current freshness above, even when none of the numeric inputs changed.
         boolean keepE=previousResult!=null&&f.highOff==previousOff&&sameValue(f.soc,previousSoc)&&
-            sameValue(er,previousE)&&usableCapacity==previousCapacity&&p.cutoff==previousCut;
+            sameValue(er,previousE)&&usableCapacity==previousCapacity&&floor==previousCut;
         boolean keepVolume=previousResult!=null&&sameValue(f.tank,previousTank)&&
             p.liters==previousLiters&&p.markPct==previousPoint&&p.markLiters==previousVolume;
         boolean keepG=keepVolume&&sameValue(gr,previousG);
@@ -384,11 +387,11 @@ final class Engine {
         String volume=keepVolume?previousResult.liters:p.volumeText(f.tank);
         String e=keepE?previousResult.e:"",g=keepG?previousResult.g:"";
         if(!keepE&&Double.isFinite(f.soc)&&!f.highOff){
-            if(f.soc<=p.cutoff)e="0";
+            if(f.soc<=floor)e="0";
             else if(valid(er,5,80)){
-                e=fixedKm(f.soc,p.cutoff,usableCapacity,er);
+                e=fixedKm(f.soc,floor,usableCapacity,er);
                 if(e==null){
-                    BigDecimal usable=decimal(f.soc).subtract(decimal(p.cutoff)).multiply(decimal(usableCapacity));
+                    BigDecimal usable=decimal(f.soc).subtract(decimal(floor)).multiply(decimal(usableCapacity));
                     e=kilometers(usable,decimal(er));
                 }
             }
@@ -398,7 +401,7 @@ final class Engine {
             else if(Double.isFinite(f.tank)&&valid(gr,2,35))g=p.fuelDistance(f.tank,gr);
         }
         previousSoc=f.soc;previousTank=f.tank;previousOff=f.highOff;previousE=er;previousG=gr;
-        previousCut=p.cutoff;previousCapacity=usableCapacity;previousLiters=p.liters;
+        previousCut=floor;previousCapacity=usableCapacity;previousLiters=p.liters;
         previousPoint=p.markPct;previousVolume=p.markLiters;
         if(previousResult!=null&&previousResult.e.equals(e)&&previousResult.g.equals(g)&&previousResult.liters.equals(volume))return previousResult;
         previousResult=e.isEmpty()&&g.isEmpty()&&volume.isEmpty()?NONE:new Pair(e,g,volume);

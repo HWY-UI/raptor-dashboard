@@ -61,7 +61,7 @@ final class PushControls {
         a.highlight(a.button(actions,"接收文件",()->respond(true)),true);
         a.button(actions,"拒收",()->respond(false));
         inbox=a.add(b,a.column(),Console.FILL,Console.WRAP,0,0);
-        a.info(b,"电脑打开「启动清欢推送」，在这里配对。支持同一 Wi-Fi、手机热点和可互通的跨网 HTTPS 地址。开启后切到桌面也能收提示。");
+        a.info(b,"电脑打开「启动仪表推送」，在这里配对。支持同一 Wi-Fi、手机热点和可互通的跨网 HTTPS 地址。开启后切到桌面也能收提示。");
         a.info(b,"收到提示后停车确认。文件先在应用内校验，保存到下载目录后可用系统文件管理器打开。不会自动安装。");
         resume();
     }

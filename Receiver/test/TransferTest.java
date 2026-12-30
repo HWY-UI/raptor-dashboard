@@ -61,7 +61,7 @@ public final class TransferTest {
             frame(first,second,"数字布局 2.json",65536);
             frame(first,second,"测试音频.wav",2*1024*1024+97);
             frame(first,second,"对位图.png",524289);
-            frame(first,second,"自学习仪表（清欢）[1].APK",384137);
+            frame(first,second,"自学习仪表（仪表）[1].APK",384137);
             for(String invalid:new String[]{"../x.json","a.exe","x.cmd","a\u0000.wav","a.bat"," .json","f.json"}){
                 ByteArrayOutputStream body=new ByteArrayOutputStream();
                 DataOutputStream data=new DataOutputStream(body);

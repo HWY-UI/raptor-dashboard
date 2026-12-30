@@ -596,7 +596,7 @@ final class LayoutPage {
             "电池容量（kWh）","纯电截止电量（%）","油箱容量（L）"},
             new double[]{q.userG,q.userE,q.markPct,q.markLiters,q.capacity,q.cutoff,q.liters},4);
         a.button(b,"用加满记录测算亏电油耗",()->measureFuel(inputs[0]));
-        a.label(b,"前两项留空使用学习记忆。校准点两项需同时填写或同时留空。0% 和 100% 分别对应空箱和满箱。",14,a.secondary);
+        a.label(b,"前两项留空使用学习记忆。校准点需同时填写或同时留空。纯电截止电量与原车 5 km 学习保留点取较高值，不重复扣减。",14,a.secondary);
         a.label(b,"油耗需要累计 101 km 合格的低电量混动行程。经过核验的驻车点可以续学。首尾电量相差不超过 3 个百分点。",14,a.secondary);
         a.label(b,rates(),14,a.accent);
         formDialog("续航参数",b,inputs,new double[]{2,5,.01,.01,5,0,10},new double[]{35,80,99.99,119.99,150,60,120},4,true,v->{
@@ -605,8 +605,8 @@ final class LayoutPage {
             Engine.Params x=new Engine.Params();x.userG=v[0];x.userE=v[1];x.markPct=v[2];x.markLiters=v[3];
             x.capacity=v[4];x.cutoff=v[5];x.liters=v[6];
             if(!x.legal()){inputs[3].setError("请填写完整校准点，剩余升数需小于油箱容量");return false;}
-            if(a.srv.params.capacity!=x.capacity&&(a.srv.engine.health.running()||a.srv.engine.health.count!=0||Double.isFinite(a.srv.engine.health.reference))){
-                a.confirm("更改电池容量","当前档案的容量学习样本和对比基准会清空。油电耗记忆保留。","更改",()->{
+            if(a.srv.params.capacity!=x.capacity&&(a.srv.engine.reserve.hasHistory()||a.srv.engine.health.running()||a.srv.engine.health.count!=0||Double.isFinite(a.srv.engine.health.reference))){
+                a.confirm("更改电池容量","当前档案的容量学习样本、对比基准和原车保留点记录会清空。油电耗记忆保留。","更改",()->{
                     if(a.srv!=null&&profile==Profiles.current(p)&&a.canEdit()){a.srv.save(x);a.reload();}
                 });
                 return true;

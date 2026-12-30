@@ -26,6 +26,7 @@ final class CarRead {
     private ScheduledFuture<?> pending;
     private long due,ticket;
     volatile int socInput;
+    volatile boolean requestOriginal;
     final Cabin.Reader cabin=new Cabin.Reader();
     void pollCabin(boolean selected){
         if(!closed)cabin.tick(primary.remote,primary.push,app.getPackageName(),selected,primary.plan.blocked);
@@ -262,6 +263,17 @@ final class CarRead {
             ROAD_KEYS[DRIVE_KEYS.length+1]=Signal.ALT.id;
         }
         private boolean drive,noDrive,road,noRoad;
+        private boolean noOriginal,withOriginal;
+        boolean requestOriginal;
+        private static final String[][] ORIGINAL=new String[Scope.values().length][];
+        static {
+            addOriginal(Scope.DIGITS,ENERGY_KEYS);addOriginal(Scope.CAPACITY,HEALTH_KEYS);
+            addOriginal(Scope.DRIVE,DRIVE_KEYS);addOriginal(Scope.ROAD,ROAD_KEYS);
+        }
+        private static void addOriginal(Scope scope,String[] base){
+            String[] extended=java.util.Arrays.copyOf(base,base.length+1);
+            extended[base.length]=Signal.ORIG_E.id;ORIGINAL[scope.ordinal()]=extended;
+        }
         private boolean small,noSingle,noFast,noSupport,noNarrow,narrow,health,noHealth;
         private volatile boolean blocked;
         // Try the documented single-field Bundle as a bounded fallback for missing readings.
@@ -271,7 +283,7 @@ final class CarRead {
         private int skipMask,previous,knownEnergy;
         long retryAfter;
         void reset(){
-            drive=noDrive=road=noRoad=false;
+            drive=noDrive=road=noRoad=noOriginal=withOriginal=false;
             small=blocked=noSingle=noFast=noSupport=noNarrow=narrow=health=noHealth=false;skipMask=previous=knownEnergy=0;retryAfter=0;
             java.util.Arrays.fill(missingUntil,0);
         }
@@ -298,14 +310,16 @@ final class CarRead {
         String[] select(IBinder remote,String caller,long started,Scope scope)throws RemoteException{
             if(scope==Scope.ROAD&&noRoad)scope=Scope.DRIVE;
             road=scope==Scope.ROAD&&!noDrive;
+            withOriginal=requestOriginal&&!noOriginal&&scope!=Scope.FULL;
             narrow=false;drive=road||scope==Scope.DRIVE&&!noDrive;health=drive||scope==Scope.CAPACITY&&!noHealth;
             if(scope!=Scope.FULL&&!((scope==Scope.DRIVE||scope==Scope.ROAD)&&noDrive)&&!noNarrow&&!blocked){
                 String[] subset=null;
-                try{subset=Adapter.batch(remote,caller,road?ROAD_KEYS:drive?DRIVE_KEYS:health?HEALTH_KEYS:ENERGY_KEYS);}
+                try{subset=Adapter.batch(remote,caller,withOriginal?ORIGINAL[scope.ordinal()]:road?ROAD_KEYS:drive?DRIVE_KEYS:health?HEALTH_KEYS:ENERGY_KEYS);}
                 catch(SecurityException denied){blocked=true;return null;}
                 catch(IllegalArgumentException|TransactionTooLargeException bad){/* unsupported size */}
                 if(subset!=null){
                     String[] out=new String[Signal.EXTRA_IDS.length];
+                    if(withOriginal)out[Signal.ORIG_E.ordinal()-Signal.CORE]=subset[subset.length-1];
                     int present=0;
                     for(int i=0;i<ENERGY.length;i++){
                         Signal field=ENERGY[i];
@@ -328,6 +342,7 @@ final class CarRead {
                 }
                 // Some firmware only implements the original full batch. Remember a
                 // short / empty response and restore that path on this same binding.
+                if(withOriginal){noOriginal=true;return select(remote,caller,started,scope);}
                 if(road){noRoad=true;return select(remote,caller,started,Scope.DRIVE);}
                 if(drive){
                     noDrive=true;drive=health=false;
@@ -377,7 +392,7 @@ final class CarRead {
         }
         String state(){
             if(blocked)return "扩展读取未授权";
-            return narrow?"后台精简 · "+(road?ROAD_KEYS:drive?DRIVE_KEYS:health?HEALTH_KEYS:ENERGY_KEYS).length+" 项":small?"分段 "+previous+"/"+CHUNKS:"整批";
+            return narrow?"后台精简 · "+((road?ROAD_KEYS:drive?DRIVE_KEYS:health?HEALTH_KEYS:ENERGY_KEYS).length+(withOriginal?1:0))+" 项":small?"分段 "+previous+"/"+CHUNKS:"整批";
         }
         String[] fastBatch(IBinder b,String caller,String[] keys)throws RemoteException{
             if(noFast||blocked||b==null)return null;
@@ -499,6 +514,7 @@ final class CarRead {
         final Adapter.Push first=primary.push,second=plugin.push;
         Future<Sample> job=requestPeer(b,at,false);
         Sample sample=new Sample(at);sample.selectedSoc=socInput;sample.scope=requested;
+        primary.plan.requestOriginal=requestOriginal;
         if(a!=null){
             try{sample.main(a,app.getPackageName(),first,primary.plan);}
             catch(Exception err){if(first==primary.push)primary.error(a,err);return;}

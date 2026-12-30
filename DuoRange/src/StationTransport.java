@@ -137,6 +137,11 @@ final class StationTransport {
         if(code==null||!code.matches("[0-9]{8}"))throw new IOException("需要八位配对码");
         return request("pair",null,"{\"pin\":\""+code+"\"}");
     }
+    String sendReport(String token,String payload)throws IOException{
+        if(!token(token)||payload==null||payload.getBytes(StandardCharsets.UTF_8).length>49152)
+            throw new IOException("诊断信息无效");
+        return request("diagnostics",token,payload);
+    }
     String waitForOffer(String token)throws IOException{return request("wait",token,null);}
     String pending(String token,String uid)throws IOException{
         if(!job(uid))throw new IOException();

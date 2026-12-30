@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Manual internal delivery only. Bind one private IPv4 interface and a separate local control panel."""
+import uuid
 import argparse, hashlib, ipaddress, json, os, re, secrets, shutil, socket, ssl, subprocess
 import tempfile, threading, time, urllib.parse, webbrowser
 from pathlib import Path
@@ -108,6 +109,7 @@ class Station:
         self.generation=0
         self.db=storage/'paired.json'
         self.clients=json.loads(self.db.read_text('utf8')) if self.db.exists() else {}
+        self.reports=[]
         self.jobs=[];self.recent=[];self.last={};self.incoming=0;self.reserved=0;self.stopping=False
         self.new_code()
     def new_code(self):
@@ -243,6 +245,27 @@ class Station:
             for job in self.jobs[:]:
                 if job['device']==uid:self.done(job['id'],None,'cancel')
             self.event('设备已解除配对 · '+uid);self.cv.notify_all()
+    def receive_report(self,who,data):
+        if set(data)!={'report'}:raise Problem(400,'诊断格式不符')
+        report=data['report']
+        if not isinstance(report,str) or not report.startswith("猛龙仪表盘 · 诊断报告\n") or len(report.encode('utf-8'))>40000 or re.search(r'[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]',report):
+            raise Problem(400,'诊断内容或大小无效')
+        with self.cv:
+            if self.stopping or who not in self.clients:raise Problem(401,'设备已解除配对')
+            if len(self.reports)>=30:raise Problem(409,'诊断收件箱已满')
+            key=str(uuid.uuid4())
+            self.reports.insert(0,dict(id=key,device=who,at=datetime.now().strftime('%m-%d %H:%M:%S'),body=report))
+            self.event('收到诊断 · '+who+' · '+key[:8].upper())
+            return {'ok':True,'id':key}
+    def report(self,key,remove=False):
+        with self.cv:
+            for i,row in enumerate(self.reports):
+                if row['id']==key:
+                    if remove:
+                        self.reports.pop(i)
+                        return {'ok':True}
+                    return {'body':row['body']}
+        raise Problem(404,'诊断已移除')
     def offered_version(self):
         try:
             data=json.loads((self.release/'latest.json').read_text('utf8'))
@@ -261,6 +284,7 @@ class Station:
                 'seconds':max(0,int(self.expires-now)) if valid else 0,
                 'devices':[{'id':i,'online':now-self.last.get(i,-1000)<50} for i in self.clients],
                 'queue':[{k:j[k] for k in ('id','name','size','state','device')} for j in self.jobs],
+                'reports':[{k:r[k] for k in ('id','device','at')} for r in self.reports],
                 'log':self.recent[:],'release':bool(version),'version':version}
 class Pool(ThreadingHTTPServer):
     daemon_threads=True
@@ -301,8 +325,8 @@ class Endpoint(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy","no-referrer");self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("X-Frame-Options","DENY");self.send_header('Content-Type',kind)
         self.send_header('Content-Length',str(size));self.send_header("Connection","close");self.end_headers()
-    def payload(self):
-        if self.length>1024:raise Problem(413,"输入过长")
+    def payload(self,limit=1024):
+        if self.length>limit:raise Problem(413,"输入过长")
         data=json.loads(self.rfile.read(self.length))
         if type(data)!=dict or any(not isinstance(v,str) for v in data.values()):raise Problem(400,'格式错误')
         return data
@@ -327,6 +351,9 @@ class Device(Endpoint):
         if self.command=='POST' and self.path=='/v1/pair':
             self.reply(desk.pair(self.payload().get('pin')));return
         who=desk.client(self.headers.get('Authorization'))
+        if self.command=='POST' and self.path=='/v1/diagnostics':
+            if self.headers.get_content_type()!='application/json':raise Problem(400,'需要 JSON')
+            self.reply(desk.receive_report(who,self.payload(49152)));return
         if self.command=='GET' and self.path=='/v1/wait':
             job=desk.waiting(who)
             self.reply(job,200 if job else 204);return
@@ -373,6 +400,8 @@ class Admin(Endpoint):
         if self.path=='/admin/upload':
             name=received_name(urllib.parse.unquote(self.headers.get('X-Name',''),errors='strict'))
             self.reply(desk.offer(self.headers.get('X-Device',''),self.rfile,self.length,name,'apk' if name.lower().endswith('.apk') else 'file'));return
+        if self.path in ('/admin/report','/admin/drop-report'):
+            self.reply(desk.report(self.payload()['id'],self.path=='/admin/drop-report'));return
         if self.path=='/admin/renew':desk.new_code()
         elif self.path=='/admin/pause':desk.manual(True)
         elif self.path=='/admin/resume':desk.manual(False)
@@ -386,7 +415,7 @@ class Admin(Endpoint):
         self.reply({'ok':True})
 
 def program():
-    ap=argparse.ArgumentParser(description="清欢 · 电脑推送助手")
+    ap=argparse.ArgumentParser(description="自学习仪表 · 电脑推送助手")
     ap.add_argument('--bind',default='auto',help='仅监听一个本机私网 IPv4，默认优先 100.64.0.0/10 地址')
     ap.add_argument('--port',type=int,default=8743)
     ap.add_argument('--admin-port',type=int,default=0)
@@ -412,7 +441,7 @@ def program():
         panel='http://127.0.0.1:'+str(admin.server_port)+'/#'+station.admin
         for listener in (api,admin):
             threading.Thread(target=listener.serve_forever,daemon=True).start()
-        print("清欢推送已启动，管理页仅限本机。由你手动推送，按 Ctrl+C 停止。",flush=True)
+        print("仪表推送已启动，管理页仅限本机。由你手动推送，按 Ctrl+C 停止。",flush=True)
         print("本机管理页 "+panel,flush=True)
         if not options.no_browser:webbrowser.open(panel)
         try:

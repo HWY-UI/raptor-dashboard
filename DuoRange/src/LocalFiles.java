@@ -235,14 +235,16 @@ final class LocalFiles {
         a.highlight(a.button(channels,"局域网传输",()->transfer(false)),true);
         a.button(channels,"蓝牙传输",()->transfer(true));
         a.info(b,"局域网 · 两台设备接入同一可信 Wi-Fi，或让车机连接手机热点。手机扫码或输入页面地址，再输入 8 位码，无需安装助手。");
-        a.info(b,"蓝牙 · 安卓手机安装「清欢收件」1.4 并与车机配对。两端选蓝牙，车机先开始接收。手机可在文件管理器里分享 APK 到「清欢收件」。");
+        a.info(b,"蓝牙 · 安卓手机安装「仪表收件」1.5 并与车机配对。两端选蓝牙，车机先开始接收。手机可在文件管理器里分享 APK 到「仪表收件」。");
         a.info(b,"手机互传需一直停留在传输页，离开会关闭本次连接。每次可传一份 APK、ZIP 或其他支持的文件。");
         push.page(panes[1]);
         a.heading(b,"本机 / U 盘传文件");
         a.info(b,"只访问你选中的文件。导入的媒体保存在应用内，卸载时清除。");
         LinearLayout pair=a.row(b);
         a.button(pair,"导入数字布局",()->pick("layout","*/*"));a.button(pair,"导出数字布局",()->export("layout"));
-        a.button(b,"错误日志",a::issues);
+        LinearLayout issues=a.row(b);
+        a.button(issues,"错误日志",a::issues);
+        a.button(issues,"发送诊断",a::sendDiagnostic);
         a.button(b,"保存本机连接诊断",()->export("diagnostics"));
         a.button(b,"车辆音效文件",()->a.showPage(Console.PAGE_SOUND));a.button(b,"车辆外放文件",()->a.showPage(Console.PAGE_EXTERIOR));
         a.info(b,"接收 APK、ZIP 可至 256 MB，支持直接保存到下载目录。布局 64 KB，音频 16 MB，照片或 PDF 32 MB。");

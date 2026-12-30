@@ -108,7 +108,7 @@ public class ReceiverActivity extends Activity {
         body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
         int x=Math.max(dp(18),(getResources().getDisplayMetrics().widthPixels-dp(812))/2);
         body.setPadding(x,dp(21),x,dp(20));page.addView(body);
-        label("自学习仪表　·　清欢定制",15,mint,4);
+        label("自学习仪表",15,mint,4);
         label("文件传输",29,text,12).setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout modes=put(new LinearLayout(this),-2,12);
         lan=button(modes,"局域网",true,v->mode(false));
@@ -175,7 +175,7 @@ public class ReceiverActivity extends Activity {
         if(session!=null||saving||pending!=null||picking)return;
         bluetooth=useBluetooth;style(lan,!bluetooth);style(bt,bluetooth);
         lan.setSelected(!bluetooth);bt.setSelected(bluetooth);
-        guide.setText(bluetooth?"安卓手机安装「清欢收件」，与车机完成系统蓝牙配对。两端都选「蓝牙」，接收端先点开始接收并选发送设备，发送端再选文件和对应设备。":
+        guide.setText(bluetooth?"安卓手机安装「仪表收件」，与车机完成系统蓝牙配对。两端都选「蓝牙」，接收端先点开始接收并选发送设备，发送端再选文件和对应设备。":
             "停车后让车机连上手机热点或同一 Wi-Fi。在本机选择收发方向，对方用手机扫码或在浏览器输入地址，再输入 8 位码。");
         privacy.setText(bluetooth?"需要已配对设备支持经典蓝牙文件连接。若车机只支持蓝牙音频，请改用局域网。离开本页或 10 分钟后关闭连接。":
             "仅在可信的局域网使用。HTTP 传输未加密，请勿传输敏感文件。离开本页或 10 分钟后关闭连接。");

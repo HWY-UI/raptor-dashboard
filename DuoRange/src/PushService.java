@@ -79,7 +79,7 @@ public final class PushService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,NOTICE,new Intent(this,MainActivity.class).setAction(PAGE)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),flags);
         PendingIntent stop=PendingIntent.getService(this,NOTICE,new Intent(this,PushService.class).setAction(STOP),flags);
-        return new Notification.Builder(this,CHANNEL).setContentTitle("清欢定制 · 电脑推送")
+        return new Notification.Builder(this,CHANNEL).setContentTitle("自学习仪表 · 电脑推送")
             .setContentText(text).setSmallIcon(android.R.drawable.stat_sys_download_done).setOnlyAlertOnce(true)
             .setContentIntent(open).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"停止接收",stop).build()).build();

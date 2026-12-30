@@ -92,6 +92,13 @@ final class LearningPage {
             });
         gradeStatus=a.info(left,"等待读车服务");
         a.button(left,"长坡记录与修正依据",this::grades);
+        a.heading(left,"原车最后 5 km");
+        a.toggle(left,"学习原车纯电保留点",()->a.srv!=null?a.srv.engine.reserve.enabled:
+            a.pref.getBoolean(Profiles.key(a.pref,"reserveLearn"),true),on->{
+            if(a.srv!=null)a.srv.changeReserve(on,false);
+        });
+        a.status(left,()->a.srv==null?"等待读车服务":a.srv.engine.reserve.summary(a.srv.params,a.srv.raw));
+        a.button(left,"保留电量与学习记录",this::reserveHistory);
         a.heading(left,"行程记录");
         a.toggle(left,"本次行程后台学习",()->a.srv!=null&&a.srv.backgroundStudy,this::session);
         a.info(left,"切换应用后继续学习，投射时无需另开。下电、插枪或车况中断 30 秒后自动结束，下一次需重新开启。");
@@ -124,6 +131,17 @@ final class LearningPage {
         a.button(right,"分项清除学习记忆",this::clear);
         conditions=a.info(right,"仅在本机按车辆分别保存。");
         a.watch(this::refresh);
+    }
+    private void reserveHistory(){
+        RangeService s=a.srv;if(s==null){a.toast("等待读车服务");return;}
+        int slot=Profiles.current(a.pref);ElectricReserve r=s.engine.reserve;
+        String note="学习原车纯电续航降到 5 km 时的电量。与当前截止电量取较高值，只计算一次。\n\n"+
+            "直接确认边界可暂用于本轮。原车从 6 km 附近消隐时只记候选。最近 5 次中至少 3 次在中位数上下 1.5 个百分点内才作为稳定参考。原车字段不可用时不猜测。\n\n";
+        new AlertDialog.Builder(a).setTitle("原车纯电保留点").setMessage(note+r.history())
+            .setPositiveButton("完成",null)
+            .setNegativeButton("清空记录",(d,w)->a.confirm("清空本车保留点记录？","将沿用参数中的截止电量，油电耗与电池健康记录不受影响。","清空",()->{
+                if(s==a.srv&&slot==Profiles.current(a.pref)&&a.canEdit())s.changeReserve(r.enabled,true);
+            })).show();
     }
     private static String change(double factor){
         double percent=(factor-1)*100;

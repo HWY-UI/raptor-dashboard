@@ -37,11 +37,12 @@ print('Build directory:',work,flush=True)
 classes=work/'classes';tests=work/'tests'
 ns='local.menglong.duorange.'
 if opt.engine_only:
-    compile_java(tests,[APP/'src/Engine.java',APP/'src/Powertrain.java',APP/'src/Learning.java',APP/'src/RoadGrade.java',APP/'src/BatteryHealth.java',APP/'src/Signal.java',APP/'src/Rule.java',APP/'src/RangeInsight.java',APP/'src/ReadCheck.java',APP/'src/AudioGate.java',APP/'src/VoiceBank.java',APP/'test/VoiceBankTest.java',APP/'src/PhotoQuad.java',APP/'test/EngineTest.java',APP/'test/LearningTest.java',APP/'test/GradeTest.java',APP/'test/PrecisionTest.java'])
+    compile_java(tests,[APP/'src/Engine.java',APP/'src/Powertrain.java',APP/'src/Learning.java',APP/'src/RoadGrade.java',APP/'src/ElectricReserve.java',APP/'test/ReserveTest.java',APP/'src/BatteryHealth.java',APP/'src/Signal.java',APP/'src/Rule.java',APP/'src/RangeInsight.java',APP/'src/ReadCheck.java',APP/'src/AudioGate.java',APP/'src/VoiceBank.java',APP/'test/VoiceBankTest.java',APP/'src/PhotoQuad.java',APP/'test/EngineTest.java',APP/'test/LearningTest.java',APP/'test/GradeTest.java',APP/'test/PrecisionTest.java'])
     run(java,'-cp',tests,ns+'VoiceBankTest',work)
     run(java,'-cp',tests,ns+'EngineTest')
     run(java,'-cp',tests,ns+'LearningTest')
     run(java,'-cp',tests,ns+'GradeTest')
+    run(java,'-cp',tests,ns+'ReserveTest')
     run(java,'-cp',tests,ns+'PrecisionTest')
     sys.exit(0)
 sdk=env('ANDROID_SDK_ROOT') or env('ANDROID_HOME')
@@ -57,7 +58,7 @@ if opt.receiver:
     run(java,'-cp',cp(tests,classes),'local.menglong.transfer.TransferTest',work)
     run(java,'-Djava.awt.headless=true','-cp',cp(tests,classes),'local.menglong.transfer.CodeTest',work)
     if opt.loopback:
-        candidate=ROOT/'releases'/'自学习仪表_清欢定制.apk'
+        candidate=ROOT/'releases'/'自学习仪表.apk'
         run(java,'-cp',cp(tests,classes),'local.menglong.transfer.LoopbackTest',work,*([candidate] if candidate.is_file() else []))
 else:
     files=sources(APP/'src')+sources(ROOT/'Receiver'/'src')
@@ -105,6 +106,7 @@ else:
     run(java,'-cp',cp(tests,classes),ns+'EngineTest')
     run(java,'-cp',cp(tests,classes),ns+'LearningTest')
     run(java,'-cp',cp(tests,classes),ns+'GradeTest')
+    run(java,'-cp',cp(tests,classes),ns+'ReserveTest')
     run(java,'-cp',cp(tests,classes),ns+'PrecisionTest')
     stubs=work/'stubs';host=work/'host'
     run(sys.executable,APP/'host_test.py',stubs)
@@ -135,7 +137,7 @@ run(align,'-f','4',base,unsigned)
 run(align,'-c','4',unsigned)
 print('Unsigned APK:',unsigned,flush=True)
 if opt.compare:
-    reference=ROOT/'releases'/('清欢收件.apk' if opt.receiver else '自学习仪表_清欢定制.apk')
+    reference=ROOT/'releases'/('仪表收件.apk' if opt.receiver else '自学习仪表.apk')
     with zipfile.ZipFile(unsigned) as a,zipfile.ZipFile(reference) as b:
         items=set(a.namelist())|{n for n in b.namelist() if not n.startswith('META-INF/')}
         different=[n for n in sorted(items) if n not in a.namelist() or n not in b.namelist() or a.read(n)!=b.read(n)]

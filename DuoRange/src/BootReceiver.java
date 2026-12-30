@@ -21,6 +21,7 @@ public final class BootReceiver extends BroadcastReceiver {
         Profiles.migrate(p);
         boolean screen=enabled(p)&&used(p);
         boolean climate=p.getBoolean("dockBoot",false)&&p.getBoolean("hvac",false)&&android.provider.Settings.canDrawOverlays(c);
+        UpdateJob.schedule(c,true);
         if(!screen&&!climate)return;
         try{c.startForegroundService(new Intent(c,RangeService.class).setAction(screen?RangeService.BOOT:RangeService.CLIMATE));}
         catch(RuntimeException blocked){IssueLog.add(c,"开机恢复","启动仪表","系统未允许后台启动，请核对车机自启权限",blocked);}

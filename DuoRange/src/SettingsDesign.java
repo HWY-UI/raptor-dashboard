@@ -13,7 +13,7 @@ final class SettingsDesign {
         "自学习 上坡 下坡 长坡 坡段 电池 健康 SOH 容量 保持率 油耗 电耗 剩余油量 升数 记忆 进度 短途 熄火 档案 型号 102 145 校准",
         "音效 提示音 声音 自定义 规则 锁车音效","外放 锁车音效 喇叭 扬声器 车外扬声器 输出诊断 车外 喊话 麦克风 录音 录制 常用语 语音 快捷播放 悬浮键",
         "空调 圆钮 悬浮 快捷 温度 风量","发动机 引擎 转速 功率 前电机 后电机 轴端扭矩 当前可读 自定义数据投射 RPM kW 车辆 数据 车速 时速 挡位 充电 信号 读数 诊断 油耗 电耗 参数 驻车 续航 胎压 电量 油量",
-        "长城 工厂 工程 模式","文件 局域网 接收 传输 蓝牙 Bluetooth 发送 手机 热点 WiFi 电脑 服务器 推送 APK","软件 在线 更新 版本 检查 下载 安装 地址 HTTPS APK","支持 帮助 关于 清欢"};
+        "长城 工厂 工程 模式","文件 局域网 接收 传输 蓝牙 Bluetooth 发送 手机 热点 WiFi 电脑 服务器 推送 APK","软件 在线 更新 版本 检查 下载 安装 地址 HTTPS APK","支持 帮助 关于 仪表"};
     private SettingsDesign(){}
     static String normalized(String input){
         return input.trim().toLowerCase(Locale.ROOT).replace(" ","").replace("　","");

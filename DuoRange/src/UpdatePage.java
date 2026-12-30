@@ -16,7 +16,7 @@ import java.util.Locale;
 import javax.net.ssl.SSLException;
 import static local.menglong.duorange.Console.*;
 
-/** User initiated updates only. No vehicle values are passed to the transport. */
+/** Checks may run on boot. Download and installation always require separate user actions. */
 final class UpdatePage {
     static final String SOURCE="update.source",CACHED="update.download",FROM_PC="update.frompc";
     final MainActivity host;
@@ -29,7 +29,7 @@ final class UpdatePage {
     private UpdateTransport task;
     private boolean verified,visible,resumed;
     private int session=-1;
-    private TextView status,details,source;
+    private TextView status,details,source,transfer;
     private ProgressBar progress;
     private Button check,download,install,stop,remove,configure;
     private AlertDialog prompt;
@@ -38,15 +38,17 @@ final class UpdatePage {
     UpdatePage(MainActivity activity){
         host=activity;pref=host.pref;
         cached=new File(host.getCacheDir(),"dashboard-update.apk");
-        address=pref.getString(SOURCE,"");
+        address=pref.getString(SOURCE,UpdateTransport.GITHUB);
         PackageInfo own=null;
         try{own=UpdateRelease.installed(host);}catch(PackageManager.NameNotFoundException|RuntimeException error){}
         current=own;message=initial();
         restore();
+        if(!verified)offer=UpdateJob.known(host,current);
+        if(offer!=null&&!verified)message="发现新版本";
     }
     private String initial(){
         if(current==null)return "无法读取本机版本，暂不能更新";
-        return address.isEmpty()?"请先设置 HTTPS 更新清单地址":"点「检查更新」获取可用版本";
+        return UpdateJob.official(pref)?"点「检查更新」查询 GitHub 正式版":address.isEmpty()?"请先设置 HTTPS 更新清单地址":"点「检查更新」获取可用版本";
     }
     private void restore(){
         String data=pref.getString(CACHED,"");
@@ -62,6 +64,45 @@ final class UpdatePage {
         verified=false;pref.edit().remove(CACHED).remove(FROM_PC).apply();
         if(cached.isFile())cached.delete();
     }
+    boolean busy(){return task!=null||session>=0;}
+    boolean suggest(UpdateRelease available){
+        if(!open()||busy()||!UpdateJob.official(pref)||!available.newer(current))return false;
+        if(!verified){offer=available;message="发现新版本";}
+        else if(offer!=null&&offer.code<available.code)message="新版本 "+available.name+" 可用，点「检查更新」替换已保存的旧包";
+        render();return true;
+    }
+    private void autoSettings(LinearLayout pane){
+        MainActivity a=host;
+        a.heading(pane,"开机提醒");
+        if(!UpdateJob.official(pref)){
+            a.info(pane,"当前使用自定义来源，开机不访问 GitHub。");
+            a.button(pane,"切回 GitHub 正式版",()->{
+                if(editable())a.confirm("恢复 GitHub 更新","切换后会清除已下载的更新包。","恢复",()->{
+                    if(editable())setAddress(UpdateTransport.GITHUB);
+                });
+            });
+            return;
+        }
+        a.toggle(pane,"开机检查 GitHub 正式版",()->UpdateJob.enabled(pref),on->{
+            if(!editable())return;
+            UpdateJob.configure(host,on);if(on)host.notifications();host.reload();
+        });
+        a.info(pane,"联网后只检查版本。可选择下次开机再提醒，或跳过当前版本。不会自动下载安装包。");
+        if(UpdateJob.enabled(pref)){
+            a.status(pane,()->{
+                if(!pref.getString(UpdateJob.ERROR,"").isEmpty())return pref.getString(UpdateJob.ERROR,"");
+                if(!pref.getBoolean(UpdateJob.DONE,false))return "等待联网检查 · 不影响仪表投射";
+                return "本次开机已检查 · "+android.text.format.DateFormat.format("MM-dd HH:mm",pref.getLong(UpdateJob.LAST,0));
+            });
+            if(!UpdateNotice.noticesAllowed(a)){
+                a.info(pane,"系统通知未开启，可能只能在应用内看到版本提醒。");
+                a.button(pane,"设置更新通知",()->{
+                    if(editable())a.launch(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE,a.getPackageName()),"请在系统设置中开启应用通知");
+                });
+            }
+        }
+    }
     void show(LinearLayout body){
         visible=true;
         MainActivity a=host;
@@ -70,11 +111,14 @@ final class UpdatePage {
         a.heading(left,"在线更新");
         LinearLayout card=a.card(left);
         int inset=a.dp(18);card.setPadding(inset,a.dp(16),inset,a.dp(12));
-        TextView title=a.label(card,"自学习仪表 · 清欢定制",21,a.text);title.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView title=a.label(card,"自学习仪表",21,a.text);title.setTypeface(Typeface.DEFAULT_BOLD);
         a.label(card,current==null?"本机版本未知":"当前版本　"+current.versionName+"  ("+current.getLongVersionCode()+")",16,a.secondary);
         status=a.label(card,"",17,a.accent);
         progress=a.add(card,new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal),FILL,a.dp(14),0,8);
         progress.setMax(100);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(a.accent));
+        transfer=a.label(card,"",15,a.secondary);
+        transfer.setVisibility(View.GONE);
         details=a.label(card,"",15,a.secondary);
         LinearLayout row=a.row(card);
         check=a.button(row,"检查更新",this::checkForUpdate);
@@ -85,6 +129,7 @@ final class UpdatePage {
             if(!editable()||!verified)return;
             clearCached();offer=null;message="已清除本机安装包";render();
         });
+        autoSettings(left);
         a.heading(left,"更新来源");
         source=a.info(left,"");
         configure=a.button(left,"设置更新地址",this::configure);
@@ -97,16 +142,18 @@ final class UpdatePage {
         a.button(right,"复制本机诊断",a::copyDiagnostics);
         a.button(right,"错误日志",a::issues);
         a.heading(right,"更新说明");
-        a.info(right,"只在主动检查和下载时访问设置的 HTTPS 站点。不会上传车辆数据、行程或学习记录。");
+        a.info(right,"开机检查使用 GitHub。自定义 HTTPS 来源仅在手动检查时访问。不会上传车辆数据、行程或学习记录。");
         a.info(right,"下载完成后核对文件大小、SHA-256、包名、版本和签名。请停稳车辆、结束投射和后台学习后再交给系统确认安装。");
         a.info(right,"如果车机限制在线安装，可用原有的离线 APK 检查功能。");
         render();
+        UpdateRelease available=UpdateJob.known(host,current);
+        if(available!=null&&suggest(available))UpdateNotice.answered(host,available.code,false);
     }
     private void render(){
         if(!visible)return;
         boolean busy=task!=null||session>=0;
         boolean ready=offer!=null&&verified;
-        source.setText(address.isEmpty()?"尚未配置更新站点":"更新站点　"+Uri.parse(address).getHost());
+        source.setText(UpdateJob.official(pref)?"GitHub · HWY-UI/raptor-dashboard":address.isEmpty()?"尚未配置更新站点":"更新站点　"+Uri.parse(address).getHost());
         status.setText(message);details.setVisibility(offer==null?View.GONE:View.VISIBLE);
         if(offer!=null)details.setText("可用版本　"+offer.name+"  ("+offer.code+")　·　"+offer.sizeText()+
             (offer.notes.isEmpty()?"":"\n"+offer.notes));
@@ -116,7 +163,14 @@ final class UpdatePage {
         install.setVisibility(!busy&&ready?View.VISIBLE:View.GONE);
         remove.setVisibility(ready&&!busy?View.VISIBLE:View.GONE);
         stop.setVisibility(task!=null?View.VISIBLE:View.GONE);
-        progress.setVisibility(task==null?View.GONE:View.VISIBLE);
+        progress.setVisibility(task!=null||ready?View.VISIBLE:View.GONE);
+        if(task==null){
+            transfer.setVisibility(ready?View.VISIBLE:View.GONE);
+            if(ready){
+                progress.setIndeterminate(false);progress.setProgress(100);
+                transfer.setText(progressText(offer.bytes,offer.bytes));
+            }
+        }
         configure.setEnabled(!busy);configure.setAlpha(busy?.5f:1);
         host.highlight(check,offer==null);host.highlight(download,true);host.highlight(install,true);
     }
@@ -132,7 +186,7 @@ final class UpdatePage {
         visible=false;
         if(prompt!=null){prompt.dismiss();prompt=null;}
         if(task!=null)cancel("已离开更新页面，操作已取消");
-        status=source=details=null;progress=null;
+        status=source=details=transfer=null;progress=null;
         check=download=install=remove=configure=stop=null;
     }
     void driving(){
@@ -148,20 +202,23 @@ final class UpdatePage {
         text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2048)});
         text.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         AlertDialog d=new AlertDialog.Builder(host).setTitle("设置更新地址")
-            .setMessage("填写可信站点的 HTTPS 版本清单链接。留空保存可关闭在线来源。更换地址会移除旧安装包。")
+            .setMessage("填写可信的 HTTPS 清单地址。自定义来源仅手动检查。留空会禁用在线来源。切换后清除旧安装包。")
             .setView(text).setPositiveButton("保存",null).setNegativeButton("取消",null).show();
         prompt=d;d.getButton(-1).setOnClickListener(v->{
             if(!editable())return;
             String value=text.getText().toString().trim();
             if(!value.isEmpty())try{value=UpdateTransport.address(value).toASCIIString();}
             catch(IOException invalid){text.setError(invalid.getMessage());return;}
-            if(!value.equals(address)){
-                clearCached();address=value;offer=null;
-                pref.edit().putString(SOURCE,value).apply();
-                message=initial();render();
-            }
             d.dismiss();prompt=null;
+            if(!value.equals(address))setAddress(value);
         });
+    }
+    private void setAddress(String value){
+        clearCached();address=value;offer=null;
+        UpdateJob.cancel(host);UpdateNotice.clear(host);
+        pref.edit().putString(SOURCE,value).remove(UpdateJob.KNOWN).remove(UpdateJob.ERROR)
+            .remove(UpdateJob.PENDING).remove(UpdateJob.DONE).remove(UpdateJob.TRIES).apply();
+        message=initial();UpdateJob.schedule(host,false);host.reload();
     }
     private void cancel(String reason){
         UpdateTransport previous=task;task=null;
@@ -170,13 +227,20 @@ final class UpdatePage {
     }
     private void run(String label,boolean showPercent,Work work){
         UpdateTransport job=new UpdateTransport();task=job;message=label;
-        progress.setIndeterminate(!showPercent);if(showPercent)progress.setProgress(0);render();
+        progress.setIndeterminate(!showPercent);
+        transfer.setVisibility(showPercent?View.VISIBLE:View.GONE);
+        if(showPercent){
+            progress.setProgress(0);
+            transfer.setText(progressText(0,offer.bytes));
+        }
+        render();
         new Thread(()->{
             try{work.run(job);}
             catch(Exception error){
                 String result=error instanceof SSLException?"站点证书或 HTTPS 连接未通过验证":
                     error instanceof SocketTimeoutException?"连接超时，请稍后重试":
                     error instanceof UnknownHostException||error instanceof ConnectException?"无法连接更新站点，请核对网络和地址":
+                    error instanceof SocketException||error instanceof EOFException?"下载连接已中断，请在网络稳定后重试":
                     error instanceof SecurityException?"车机限制了此操作，请检查系统权限":
                     error instanceof IOException&&error.getClass()==IOException.class&&isFriendly(error.getMessage())?
                     error.getMessage():"操作未完成，请核对站点、文件和可用空间后重试";
@@ -199,6 +263,7 @@ final class UpdatePage {
                 if(task!=job)return;
                 task=null;
                 if(!open())return;
+                if(UpdateTransport.GITHUB.equals(url))UpdateJob.remember(host,current,result,false);
                 if(!result.newer(current)){
                     clearCached();offer=null;message="当前已是最新版本";
                 }else{
@@ -211,25 +276,37 @@ final class UpdatePage {
             });
         });
     }
+    static String progressText(long bytes,long size){
+        long done=Math.max(0,Math.min(bytes,size));
+        if(size<1024)return String.format(Locale.ROOT,"%d%%　·　%d / %d B",done*100/size,done,size);
+        long unit=size>=1048576?1048576:1024;
+        return String.format(Locale.ROOT,"%d%%　·　%.1f / %.1f %s",done*100/size,
+            done/(double)unit,size/(double)unit,unit==1024?"KiB":"MiB");
+    }
     private void download(){
         if(!editable()||offer==null||offer.apk==null||verified)return;
         UpdateRelease candidate=offer;
-        run("正在下载　0%",true,job->{
+        run("正在下载 "+candidate.name,true,job->{
             File temp=File.createTempFile("qh-install-",".part",host.getCacheDir());
             boolean sent=false;
             try{
                 if(temp.getParentFile().getUsableSpace()<candidate.bytes+1024*1024)
                     throw new IOException("车机存储空间不足");
-                int[] last={0};
-                job.download(candidate.apk,temp,candidate.bytes,candidate.digest,bytes->{
+                java.util.concurrent.atomic.AtomicLong received=new java.util.concurrent.atomic.AtomicLong();
+                java.util.concurrent.atomic.AtomicBoolean queued=new java.util.concurrent.atomic.AtomicBoolean();
+                Runnable flush=()->{
+                    queued.set(false);
+                    if(task!=job||!visible)return;
+                    long bytes=received.get();
                     int percent=(int)(bytes*100/candidate.bytes);
-                    if(percent==last[0])return;last[0]=percent;
-                    main.post(()->{
-                        if(task==job&&visible){
-                            progress.setProgress(percent);
-                            status.setText(percent<100?"正在下载　"+percent+"%":"正在校验文件和签名…");
-                        }
-                    });
+                    progress.setProgress(percent);
+                    transfer.setText(progressText(bytes,candidate.bytes));
+                    if(bytes==candidate.bytes)status.setText("下载完成，正在校验文件和签名…");
+                };
+                job.download(candidate.apk,temp,candidate.bytes,candidate.digest,bytes->{
+                    received.set(bytes);
+                    if(bytes==0||bytes==candidate.bytes)main.post(flush);
+                    else if(queued.compareAndSet(false,true))main.postDelayed(flush,80);
                 });
                 job.check();
                 UpdateRelease.verifyFile(host,temp,candidate);

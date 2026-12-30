@@ -28,6 +28,7 @@ public final class MainActivity extends Console implements ServiceConnection {
     MediaPages media;
     LocalFiles files;
     UpdatePage updater;
+    DiagnosticSend diagnostic;
     private boolean swiping;
     private float[] fingers;
     private boolean showing;
@@ -38,9 +39,9 @@ public final class MainActivity extends Console implements ServiceConnection {
         pref=getSharedPreferences(RangeService.PREF,0);
         Profiles.migrate(pref);
         dm=getSystemService(DisplayManager.class);
-        layout=new LayoutPage(this);media=new MediaPages(this);files=new LocalFiles(this);
+        layout=new LayoutPage(this);media=new MediaPages(this);files=new LocalFiles(this);diagnostic=new DiagnosticSend(this);
         files.restore(b);
-        int start=PushService.PAGE.equals(getIntent().getAction())?PAGE_FILES:TalkService.PAGE.equals(getIntent().getAction())?PAGE_EXTERIOR:
+        int start=UpdateNotice.PAGE.equals(getIntent().getAction())?PAGE_UPDATES:PushService.PAGE.equals(getIntent().getAction())?PAGE_FILES:TalkService.PAGE.equals(getIntent().getAction())?PAGE_EXTERIOR:
             Dock.SCREEN.equals(getIntent().getAction())||!pref.contains("gestureHint")?PAGE_LAYOUT:PAGE_HOME;
         frame(b==null?start:b.getInt("settingsPage42",PAGE_HOME));
         if(!pref.contains("gestureHint"))ui.post(()->{
@@ -50,6 +51,10 @@ public final class MainActivity extends Console implements ServiceConnection {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
+        if(intent!=null&&UpdateNotice.PAGE.equals(intent.getAction())){
+            if(canEdit()&&(updater==null||!updater.busy()))showPage(PAGE_UPDATES);
+            return;
+        }
         if(intent!=null&&PushService.PAGE.equals(intent.getAction())){showPage(PAGE_FILES);return;}
         if(intent!=null&&TalkService.PAGE.equals(intent.getAction())){showPage(PAGE_EXTERIOR);return;}
         if(intent!=null&&(Dock.SCREEN.equals(intent.getAction())||Dock.HOME.equals(intent.getAction()))){
@@ -61,7 +66,7 @@ public final class MainActivity extends Console implements ServiceConnection {
         LinearLayout content=box(true);int pad=dp(small?16:27);
         content.setPadding(pad,dp(small?12:24),pad,dp(small?10:14));
         content.setBackground(shape(surface,small?24:31));
-        TextView brand=label(content,"自学习仪表　·　清欢定制",small?16:20,accent);brand.setGravity(Gravity.CENTER);
+        TextView brand=label(content,"自学习仪表",small?16:20,accent);brand.setGravity(Gravity.CENTER);
         add(content,new GestureArt(this),FILL,dp(small?99:208),0,small?4:8);
         TextView h=label(content,"三指左滑，打开数字布局",small?23:36,text);h.setGravity(Gravity.CENTER);
         h.setTypeface(Typeface.DEFAULT_BOLD);
@@ -77,7 +82,10 @@ public final class MainActivity extends Console implements ServiceConnection {
         lp.leftMargin=lp.rightMargin=dp(small?8:32);
         ScrollView sc=new ScrollView(this);sc.addView(content);d.setContentView(sc);
         d.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        d.setOnDismissListener(ignored->pref.edit().putBoolean("gestureHint",true).apply());
+        d.setOnDismissListener(ignored->{
+            pref.edit().putBoolean("gestureHint",true).apply();
+            if(showing&&!isFinishing()&&!isDestroyed()&&UpdateJob.enabled(pref))notifications();
+        });
         d.show();d.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(24),dp(764)),WRAP);
     }
     @Override protected void onSaveInstanceState(Bundle b){
@@ -91,8 +99,16 @@ public final class MainActivity extends Console implements ServiceConnection {
     }
     @Override protected void onResume(){
         super.onResume();if(media!=null)media.voice.resume();if(updater!=null)updater.onResume();if(files!=null){files.push.resume();refresh();}
+        diagnostic.resume();
+        UpdateNotice.resume(this);
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(focus&&showing){if(diagnostic!=null)diagnostic.showResult();UpdateNotice.refresh();}
     }
     @Override protected void onPause(){
+        UpdateNotice.pause(this);
+        if(diagnostic!=null)diagnostic.pause();
         if(updater!=null)updater.onPause();
         if(media!=null)media.voice.pause();
         super.onPause();
@@ -212,6 +228,7 @@ public final class MainActivity extends Console implements ServiceConnection {
         if(isFinishing()||isDestroyed()||emergency==null)return;
         if(readCheck.running())readCheck.step(SystemClock.elapsedRealtime(),srv==null?null:srv.raw,
             srv==null?null:srv.live,srv!=null&&srv.moving(),srv!=null&&srv.parked());
+        if(diagnostic!=null)diagnostic.showResult();
         displayState(srv);lockSearch(srv!=null&&srv.moving()||pref.getBoolean("driveLock",false));
         boolean output=srv!=null&&srv.active;
         emergency.setVisibility(output||srv!=null&&srv.sustained?View.VISIBLE:View.GONE);
@@ -229,7 +246,7 @@ public final class MainActivity extends Console implements ServiceConnection {
             if(powerPanel!=null)powerPanel.dismiss();
             if(customPanel!=null)customPanel.dismiss();
         }
-        if(srv!=null&&srv.moving()){if(widgetStudio!=null)widgetStudio.dismiss();if(visualPicker!=null)visualPicker.dismiss();if(customPanel!=null)customPanel.dismiss();layout.cancel();media.voice.driving();files.push.dismiss();if(updater!=null)updater.driving();}
+        if(srv!=null&&srv.moving()){if(diagnostic!=null)diagnostic.dismiss();if(widgetStudio!=null)widgetStudio.dismiss();if(visualPicker!=null)visualPicker.dismiss();if(customPanel!=null)customPanel.dismiss();layout.cancel();media.voice.driving();files.push.dismiss();if(updater!=null)updater.driving();}
         // A rebuilt page replaces the bindings. Stop walking the old page at that point.
         int at=0,count=bindings.size();
         while(at<count&&bindings.size()==count){
@@ -262,10 +279,11 @@ public final class MainActivity extends Console implements ServiceConnection {
         if(key.equals("dusk")||key.equals("dawn"))frame(page);
         else refresh();
     }
+    void sendDiagnostic(){if(diagnostic!=null)diagnostic.open();}
     void issues(){if(canEdit())local.menglong.transfer.IssueLog.show(this);}
     void copyDiagnostics(){copy("仪表输出诊断",diagnostics());}
     String diagnostics(){
-        StringBuilder b=new StringBuilder("自学习仪表 · 清欢定制 · Android API ").append(Build.VERSION.SDK_INT)
+        StringBuilder b=new StringBuilder("自学习仪表 · Android API ").append(Build.VERSION.SDK_INT)
           .append("\n").append(getPackageName());
         for(String p:CarRead.PERMS){
             b.append("\n").append(p).append("　");
@@ -275,6 +293,7 @@ public final class MainActivity extends Console implements ServiceConnection {
                     protection==PermissionInfo.PROTECTION_DANGEROUS?"可申请":protection==PermissionInfo.PROTECTION_SIGNATURE?"系统签名权限":"未授权");
             }catch(PackageManager.NameNotFoundException|RuntimeException unknown){b.append("系统未提供");}
         }
+        b.append("\n").append(DiagnosticReport.fields(this));
         if(srv!=null)b.append("\n动力读取　").append(srv.driveNote(SystemClock.elapsedRealtime()));
         b.append("\n车外音频　").append(SpeakerRoutes.summary(this));
         b.append("\n悬浮窗　").append(Settings.canDrawOverlays(this)?"已允许":"未允许");
@@ -302,6 +321,7 @@ public final class MainActivity extends Console implements ServiceConnection {
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
         if(code==11&&srv!=null&&canEdit())srv.reconnect();
+        if(code==12&&page==PAGE_UPDATES&&updater!=null&&!updater.busy())reload();
         if(code==13)media.voice.micResult();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -416,7 +436,7 @@ public final class MainActivity extends Console implements ServiceConnection {
         button(b,"查看只读车辆数据",()->showPage(Console.PAGE_VEHICLE));button(b,"复制仪表输出诊断",this::copyDiagnostics);
     }
     private void support(LinearLayout b){
-        heading(b,"自学习仪表　·　清欢定制");
+        heading(b,"自学习仪表");
         info(b,"2023 款哈弗猛龙 · 油电自学习、剩余升数和独立透明投射。请为当前车辆选择相符的电池及油箱容量。");
         button(b,"查看学习依据与历史",()->showPage(Console.PAGE_LEARN));
         button(b,"复制本版诊断",this::copyDiagnostics);
