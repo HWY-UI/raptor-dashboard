@@ -1,0 +1,40 @@
+<resources>
+    <style name="Duo" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#53A7FF</item>
+        <item name="android:windowBackground">#060608</item>
+        <item name="android:statusBarColor">#060608</item>
+        <item name="android:navigationBarColor">#060608</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:alertDialogTheme">@style/DuoDialog</item>
+    </style>
+    <style name="DuoLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#0069DE</item>
+        <item name="android:windowBackground">#F2F2F7</item>
+        <item name="android:statusBarColor">#F2F2F7</item>
+        <item name="android:navigationBarColor">#F2F2F7</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:alertDialogTheme">@style/DuoDialogLight</item>
+    </style>
+    <style name="DuoDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#53A7FF</item>
+        <item name="android:colorBackgroundFloating">#1C1C1E</item>
+        <item name="android:textColorPrimary">#F8F8FC</item>
+        <item name="android:textColorSecondary">#B5B5BF</item>
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:windowMinWidthMajor">49%</item>
+        <item name="android:windowMinWidthMinor">94%</item>
+        <item name="android:backgroundDimAmount">0.52</item>
+    </style>
+    <style name="DuoDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#0069DE</item>
+        <item name="android:colorBackgroundFloating">#FFFFFF</item>
+        <item name="android:textColorPrimary">#101014</item>
+        <item name="android:textColorSecondary">#62626B</item>
+        <item name="android:windowBackground">@drawable/dialog_light</item>
+        <item name="android:windowMinWidthMajor">49%</item>
+        <item name="android:windowMinWidthMinor">94%</item>
+        <item name="android:backgroundDimAmount">0.34</item>
+    </style>
+</resources>

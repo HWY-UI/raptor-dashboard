@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>清欢 · 内部推送</title>
+<style>
+:root{font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#151d2c;background:#f2f4f8;--blue:#046bd4;--paper:white;--fade:#647083;--soft:#ebf3ff;--line:#e1e5ed;--ok:#027b5f;--danger:#c22c3a}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;background:#0d1118;color:#f4f7fc;--paper:#1a202b;--fade:#a5b2c6;--soft:#24344c;--blue:#69adff;--ok:#61e5c2;--danger:#ff858f;--line:#343e4d}}
+*{box-sizing:border-box}body{margin:auto;padding:36px 24px;max-width:1120px}header,.row,.between,.choice{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.between,header{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-.04em}h2{font-size:19px;margin-bottom:13px}small,p,li{color:var(--fade);font-size:14px;line-height:1.65}header{padding-bottom:24px}
+header small{color:var(--ok);font-weight:600}main{display:grid;grid-template-columns:minmax(0,.91fr) minmax(0,1.15fr);gap:18px}article{padding:23px 25px;border-radius:20px;background:var(--paper);box-shadow:0 3px 20px #07163b05;min-width:0}
+.wide{grid-column:1/-1}button,select,input{font:inherit;border:none;border-radius:12px;min-height:42px;padding:8px 13px;max-width:100%}button{background:var(--soft);color:var(--blue);cursor:pointer;font-weight:550}button:hover{filter:brightness(.94)}button.primary{background:#0874db;color:white}button:disabled{opacity:.48;cursor:default}.danger{color:var(--danger);background:transparent}
+select{background:var(--soft);width:100%;margin:4px 0 14px}label{font-size:14px;font-weight:550}.drop{display:block;background:var(--soft);border:1px dashed var(--blue);padding:20px 14px;border-radius:15px;text-align:center;color:var(--blue);cursor:pointer;overflow-wrap:anywhere}
+input[type=file]{display:block;margin:7px auto 0;font-size:14px}output{display:block;color:var(--ok);margin-top:12px;font-size:14px;overflow-wrap:anywhere}.bad{color:var(--danger)}
+#pin{font:600 29px/1.6 ui-monospace,monospace;letter-spacing:.11em}#fp{font:600 19px ui-monospace,monospace}#hosts{color:var(--blue);overflow-wrap:anywhere;font-weight:600;margin:9px 0 13px}.actions{margin:16px 0 9px}.choice>*{flex:1}.item{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.item>div{flex:1;min-width:160px}hr{border:none;border-top:1px solid var(--line);margin:16px 0}#events{margin:0;padding-left:18px;overflow-wrap:anywhere;max-height:175px;overflow:auto}footer{margin:18px 4px}#indicator{font-size:14px;color:var(--ok)}
+@media(max-width:800px){body{padding:18px 12px}header{gap:6px}main{grid-template-columns:100%}article{padding:18px}h1{font-size:24px}button{font-size:14px}}
+#manual{padding:17px 23px;margin-bottom:18px;background:var(--paper);border-radius:19px}
+#manual strong{font-size:17px}#policy{flex:1;min-width:200px}#indicator.paused{color:var(--fade)}
+#available{display:block;font-size:14px;margin:10px 0 4px;color:var(--ok)}
+@media(max-width:510px){#manual{padding:16px}#manual button{width:100%}.choice button{min-width:124px}#policy{min-width:0;flex:1 0 100%}}
+</style></head>
+<body>
+<header><div><small>自学习仪表　·　清欢定制</small><h1>内部推送</h1></div><div class="row"><span id="indicator">正在连接本机</span><button class="danger" id="quit">停止服务器</button></div></header>
+<section class="between" id="manual" aria-label="推送开关">
+ <div id="policy"><strong id="manualTitle">手动推送</strong>
+ <p id="manualHint">只有你在电脑上选定车机并点击推送，车机才会收到提示。</p></div>
+ <button id="pause" type="button" disabled>暂停推送</button>
+</section>
+<main>
+<article><h2>配对车机</h2>
+<p>在车机「传文件 → 电脑推送」里输入能访问的地址。</p><div id="hosts"></div>
+<div class="between"><label>证书指纹前 12 位</label><span id="fp"></span></div>
+<details><summary>查看完整 SHA-256 指纹</summary><small id="fullfp" style="overflow-wrap:anywhere"></small></details><p>请与车机逐组核对，完全一致再配对。</p><hr>
+<div class="between"><label>一次性配对码</label><small id="expiry"></small></div>
+<div class="between"><span id="pin">···· ····</span><button id="renew">换一个码</button></div>
+<p>只在同一局域网或已加入的私有网络内使用。管理页只在这台电脑上打开。</p></article>
+<article><h2>发送到车机</h2>
+<label for="devices">选择已配对的设备</label><select id="devices"></select>
+<label class="drop">选一份要推送的文件<input type="file" id="file"></label>
+<div id="available"></div><div class="choice actions"><button id="send" class="primary">推送所选文件</button><button id="update">推送仪表更新</button></div>
+<p>APK / ZIP 至多 256 MB，照片或 PDF 32 MB，音频 16 MB，TXT 2 MB，布局 64 KB。车机端确认后下载，不会自动安装。</p>
+<div class="between"><output id="result" role="status"></output><button class="danger" id="revoke">解除配对</button></div>
+</article>
+<article class="wide"><h2>推送队列</h2><div id="jobs"></div><hr><div class="between"><label>最近记录</label><small>仅保存在本次会话</small></div><ul id="events"></ul></article>
+</main>
+<footer><p>电脑保持开机并运行服务。关掉浏览器页面不会停止服务，点「停止服务器」清除暂存文件。只传输你选择的文件，不读取车况。请勿分享本机管理链接。</p></footer>
+<script>
+'use strict';
+const $=n=>document.getElementById(n);
+const key=location.hash.slice(1)||sessionStorage.getItem('panel')||'';
+if(key)sessionStorage.setItem('panel',key);
+history.replaceState(null,'','/');
+let working=false,stopped=false,paused=false,ready=false,count=0,stamp=0,prior='',queue='',released=false;
+function say(text,bad){$('result').textContent=text;$('result').className=bad?'bad':''}
+async function request(path,arg){
+ const headers={'X-Panel-Key':key};let body;
+ if(arg instanceof File){
+  headers['X-Device']=$('devices').value;headers['X-Name']=encodeURIComponent(arg.name);body=arg;
+ }else if(arg){body=JSON.stringify(arg);headers['Content-Type']='application/json'}
+ const r=await fetch('/admin/'+path,{headers,method:arg?'POST':'GET',body,cache:'no-store'});
+ const data=await r.json();if(!r.ok)throw Error(data.error||'请求未完成');return data
+}
+function controls(){
+ const ok=ready&&!working&&!!$('devices').value&&!stopped;
+ $('send').disabled=paused||!ok||!$('file').files.length;$('revoke').disabled=!ok;$('update').disabled=paused||!ok||!released;
+ $('renew').disabled=working||stopped||!ready;$('pause').disabled=stopped||!ready||working;
+ $('file').disabled=paused||stopped||!ready||working;
+ $('quit').disabled=stopped||working||!ready;
+ $('devices').disabled=stopped||working||!ready;
+}
+function button(label,action,id){
+ const b=document.createElement('button');b.textContent=label;b.onclick=()=>post(action,{id});return b
+}
+function render(data){
+ ready=true;paused=!!data.paused;count=data.queue.length;
+ $('indicator').textContent=paused?'●　推送已暂停':'●　内部服务已开启';
+ $('indicator').classList.toggle('paused',paused);
+ $('manualTitle').textContent=paused?'暂停中 · 暂不发送文件或更新':'手动推送 · 每次只发给所选车机';
+ $('manualHint').textContent=paused?'已保留配对。恢复推送后，仍需手动选择和发送。':'只在点击推送后发送。可以随时暂停并撤回尚未接收的任务。';
+ $('pause').textContent=paused?'恢复推送':'暂停推送';
+ $('pause').classList.toggle('primary',paused);
+ if(paused)$('file').value='';
+ $('hosts').textContent=data.addresses.join('　')||'未找到局域网地址，请先连接网络';
+ $('fullfp').textContent=data.fingerprint;
+ $('fp').textContent=data.fingerprint.slice(0,12).match(/.{4}/g).join(' ');
+ $('pin').textContent=data.pin?data.pin.slice(0,4)+' '+data.pin.slice(4):'已失效';
+ $('expiry').textContent=data.pin?data.seconds+' 秒内有效':'配对新设备请换码';
+ const items=JSON.stringify(data.devices);
+ if(prior!==items){
+  const prev=$('devices').value;prior=items;$('devices').replaceChildren();
+  if(!data.devices.length)$('devices').add(new Option('请先在车机配对',''));
+  if(data.devices.length>1||prev&&!data.devices.some(p=>p.id===prev))$('devices').add(new Option('请选择车机编号',''));
+  data.devices.forEach(p=>$('devices').add(new Option(p.id+(p.online?'　已连接':'　离线，可排队'),p.id)));
+  if(data.devices.some(p=>p.id===prev))$('devices').value=prev;
+ }
+ released=data.release;
+ $('available').textContent=data.version?'可手动推送 · 自学习仪表 '+data.version:'尚未放入更新包，可选择本地文件';
+ const list=JSON.stringify([data.queue,data.log]);
+ if(list!==queue){
+  queue=list;$('jobs').replaceChildren();$('events').replaceChildren();
+  if(!data.queue.length)$('jobs').textContent='还没有待接收的文件';
+  for(const job of data.queue){
+   const row=document.createElement('div'),label=document.createElement('div'),status=document.createElement('small');
+   row.className='between item';label.textContent=job.name;status.textContent=job.device+' · '+(job.size/1048576).toFixed(2)+' MB · '+job.state;
+   row.append(label,status);if(job.state==='传输失败')row.append(button('重试','retry',job.id));
+   row.append(button('撤回','cancel',job.id));$('jobs').append(row)
+  }
+  for(const text of data.log){const li=document.createElement('li');li.textContent=text;$('events').append(li)}
+ }
+ controls()
+}
+async function refresh(){
+ if(working||stopped)return;
+ const current=++stamp;
+ try{const data=await request('state');if(!stopped&&!working&&current===stamp)render(data)}
+ catch(e){if(current===stamp&&!stopped){ready=false;controls();$('indicator').textContent='无法访问，请从电脑启动器重新打开'}}
+}
+async function post(action,arg={}){
+ if(!ready||working||stopped)return;
+ if(paused&&['upload','update','retry'].includes(action))return;
+ stamp++;working=true;controls();say('正在处理…');
+ try{
+  await request(action,arg);
+  if(action==='stop'){stopped=true;$('manualTitle').textContent='服务已停止';$('manualHint').textContent='配对信息保留。下次需要时再从电脑启动器打开。';$('jobs').textContent='没有待发文件';sessionStorage.removeItem('panel');$('indicator').textContent='服务已停止';$('pin').textContent='已失效'}
+  if(action==='upload')$('file').value='';
+  if(action==='pause'||action==='resume')ready=false;
+  say(action==='pause'?'已暂停，之前的任务不会补发。':action==='resume'?'可以手动发送了。':['upload','update'].includes(action)?'已加入队列，等待车机确认':'已完成')
+ }catch(e){say(e.message,true)}
+ finally{working=false;controls();refresh()}
+}
+$('file').onchange=controls;$('devices').onchange=controls;
+function send(kind){
+ const device=$('devices').value;if(!device||paused)return;
+ const offline=$('devices').selectedOptions[0].text.includes('离线');
+ if(offline&&!confirm('这台车机当前离线。是否排队等它上线？24 小时内有效，可随时撤回。'))return;
+ if(kind==='update')post('update',{device});else if($('file').files[0])post('upload',$('file').files[0]);
+}
+$('send').onclick=()=>send('upload');$('update').onclick=()=>send('update');
+$('pause').onclick=()=>{
+ if(paused)post('resume');
+ else if(!count||confirm('暂停并撤回待发任务？已经传到车机的文件无法收回。'))post('pause');
+};
+$('renew').onclick=()=>post('renew');$('revoke').onclick=()=>{if(confirm('解除当前车机配对并撤销待发文件？'))post('revoke',{device:$('devices').value})};
+$('quit').onclick=()=>{if(confirm('停止服务并清除待发文件？'))post('stop')};
+controls();refresh();setInterval(refresh,2200);
+</script></body></html>

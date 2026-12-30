@@ -1,0 +1,55 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.menglong.duorange.r3" android:versionCode="27" android:versionName="4.4.3">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
+    <queries>
+        <package android:name="com.menglong.diandian.home"/>
+        <package android:name="com.shilapi.menglong.voice"/>
+        <package android:name="com.gwm.android.adapter.server"/>
+        <package android:name="com.gwm.gwmpluginserver"/>
+        <package android:name="com.gwm.app.hvac"/>
+        <package android:name="com.gwm.engineermode"/>
+        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+        <intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="application/vnd.android.package-archive"/></intent>
+    </queries>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <uses-permission android:name="com.gwm.android.adapter.permission.GET_DATA"/>
+    <uses-permission android:name="com.gwm.app.vehicle.provider.READ"/>
+    <uses-permission android:name="android.car.permission.CAR_VENDOR_EXTENSION"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <application android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/Duo" android:label="自学习仪表" android:icon="@drawable/duo" android:supportsRtl="true">
+        <activity android:name="local.menglong.duorange.MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="local.menglong.duorange.TransferPage" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
+        <service android:name="local.menglong.duorange.PushService" android:exported="false"
+            android:foregroundServiceType="dataSync" android:stopWithTask="true"/>
+        <service android:name="local.menglong.duorange.TalkService" android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" android:stopWithTask="true"/>
+        <service android:name="local.menglong.duorange.RangeService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-initiated local vehicle consumption and battery learning, remaining fuel and distance display on a selected secondary screen."/>
+        </service>
+        <receiver android:name="local.menglong.duorange.UpdateInstaller" android:exported="false"/>
+        <receiver android:name="local.menglong.duorange.BootReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+        </receiver>
+        <provider android:name="local.menglong.duorange.Telemetry" android:authorities="local.menglong.duorange.r3.telemetry"
+            android:exported="false" android:grantUriPermissions="true"/>
+    </application>
+</manifest>
